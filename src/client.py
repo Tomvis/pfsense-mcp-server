@@ -28,6 +28,10 @@ from .models import (
 
 logger = logging.getLogger(__name__)
 
+# Fork: a current desktop Chrome UA instead of httpx's default.
+USER_AGENT = ("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 "
+              "(KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36")
+
 # Query-string values are urlencode()'d, which serializes ints as readily as
 # strings. Callers legitimately pass both — get_config_revision hands over an
 # int revision id — so the annotation says so rather than making every call
@@ -238,6 +242,8 @@ class EnhancedPfSenseAPIClient:
                 # Bound concurrency so a burst of tool calls can't overwhelm
                 # pfSense's modest PHP-FPM worker pool.
                 limits=httpx.Limits(max_connections=10, max_keepalive_connections=5),
+                # Fork: a current desktop Chrome UA instead of httpx's default.
+                headers={"User-Agent": USER_AGENT},
             )
             # Alias locks latch onto the loop they were first contended on and
             # raise "bound to a different event loop" if awaited from another.

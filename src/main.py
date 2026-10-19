@@ -87,6 +87,35 @@ def apply_read_only_filter() -> int:
     return removed
 
 
+def apply_allowlist_filter() -> int:
+    """Fork: when MCP_ALLOWED_TOOLS is set, unregister every non-read tool not in it.
+
+    Upstream only rejects such tools at call time, so clients still see ~200
+    write tools. Removing them keeps the tool list to what can actually run.
+    Returns the count removed.
+    """
+    from .guardrails import ALLOWED_TOOLS, RiskLevel, classify_risk
+
+    if ALLOWED_TOOLS is None:
+        return 0
+
+    provider = mcp.local_provider
+    names = [t.name for t in asyncio.run(provider.list_tools())]
+    removed = 0
+    for name in names:
+        if classify_risk(name) != RiskLevel.READ and name not in ALLOWED_TOOLS:
+            provider.remove_tool(name)
+            removed += 1
+    unknown = sorted(ALLOWED_TOOLS - set(names))
+    if unknown:
+        logger.warning("MCP_ALLOWED_TOOLS names unknown tools: %s", ", ".join(unknown))
+    logger.info(
+        "ALLOWLIST: removed %d write tools not in MCP_ALLOWED_TOOLS; %d tools available.",
+        removed, len(names) - removed,
+    )
+    return removed
+
+
 _MIN_API_KEY_LEN = 16
 _PLACEHOLDER_KEYS = {"changeme", "change-me", "your-token-here", "secret", "token"}
 
@@ -205,6 +234,9 @@ def main():
 
     # Apply the log-file tool filter (no-op unless MCP_ENABLE_LOG_FILES=false).
     apply_log_files_filter()
+
+    # Fork: hide write tools outside MCP_ALLOWED_TOOLS (no-op when unset).
+    apply_allowlist_filter()
 
     # Test connection before starting server. Bounded hard: the preflight runs
     # *before* the MCP transport opens, so an unreachable pfSense must not hold

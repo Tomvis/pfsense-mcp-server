@@ -148,3 +148,30 @@ def test_log_files_tool_survives_read_only_mode():
     removed, present = result.stdout.strip().splitlines()[-1].split()
     assert removed == "0"
     assert present == "True"
+
+
+def test_allowlist_filter_keeps_reads_and_listed_writes():
+    """Fork: apply_allowlist_filter() drops write tools outside MCP_ALLOWED_TOOLS."""
+    code = (
+        "import asyncio, src.main as m\n"
+        "removed = m.apply_allowlist_filter()\n"
+        "names = {t.name for t in asyncio.run(m.mcp.local_provider.list_tools())}\n"
+        "assert removed > 100, removed\n"
+        "assert 'create_dns_host_override' in names\n"
+        "assert 'apply_dns_resolver_changes' in names\n"
+        "assert 'delete_firewall_rule' not in names\n"
+        "assert 'search_wireguard_tunnels' in names\n"
+        "print('ok')\n"
+    )
+    result = _run(code, read_only=False, extra={
+        "MCP_ALLOWED_TOOLS": "create_dns_host_override,apply_dns_resolver_changes",
+    })
+    assert result.returncode == 0, result.stderr
+    assert "ok" in result.stdout
+
+
+def test_allowlist_filter_noop_when_unset():
+    code = "import src.main as m\nassert m.apply_allowlist_filter() == 0\nprint('ok')\n"
+    result = _run(code, read_only=False, extra={"MCP_ALLOWED_TOOLS": ""})
+    assert result.returncode == 0, result.stderr
+    assert "ok" in result.stdout
