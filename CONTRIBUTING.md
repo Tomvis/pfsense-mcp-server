@@ -24,7 +24,7 @@ Run the full suite and the linter — CI runs both and must pass:
 
 ```bash
 pytest -v                      # 661 tests
-pytest --cov=src               # with coverage (CI gate: >=40%)
+pytest --cov=pfsense_mcp_server               # with coverage (CI gate: >=40%)
 ruff check src/ tests/         # lint (must be clean)
 ```
 
@@ -50,13 +50,13 @@ the tool sends — match that pattern.
   The wire contract in `tests/contract/` (distilled from the upstream OpenAPI
   spec, see `scripts/generate_contract.py`) catches these: use
   `assert_payload_valid()` to check your tool's payload against the real
-  v2.10.2 model. See `ARCHITECTURE.md` and the existing `tests/contract/test_*`.
+  v2.11.1 model. See `ARCHITECTURE.md` and the existing `tests/contract/test_*`.
 - **Respect the guardrail model.** Every non-read tool must carry a guardrail
   decorator — `@guarded` for destructive tools (which also take `confirm`/
   `dry_run`) or `@rate_limited` for other mutating tools — and the right
   `ToolAnnotations`. This is enforced at import by
   `tests/test_guardrail_coverage.py`, so an undecorated mutating tool fails CI.
-  Risk classification lives in `src/guardrails.py`.
+  Risk classification lives in `src/pfsense_mcp_server/guardrails.py`.
 - **Don't log secrets.** Sensitive parameters are redacted centrally; don't add
   code paths that print raw request bodies or credentials.
 - Keep changes focused and match the style of the surrounding code.

@@ -12,10 +12,16 @@ from .client import EnhancedPfSenseAPIClient
 from .helpers import env_bool
 from .models import AuthMethod, PfSenseVersion
 
-# Load environment variables from .env file
-project_root = Path(__file__).parent.parent
+# Load environment variables from the clone-root .env file. This module lives
+# at src/pfsense_mcp_server/server.py, so the repo root is three levels up.
+# Only a real checkout (pyproject.toml beside it) is consulted: in an installed
+# wheel that directory is inside the Python install, not a config location,
+# and installed deployments configure via exported variables.
+# load_dotenv does not override variables already exported in the environment.
+project_root = Path(__file__).resolve().parents[2]
 env_path = project_root / ".env"
-load_dotenv(dotenv_path=env_path)
+if (project_root / "pyproject.toml").is_file():
+    load_dotenv(dotenv_path=env_path)
 
 # Configure logging (LOG_LEVEL env var; unknown values fall back to INFO)
 _log_level = os.getenv("LOG_LEVEL", "INFO").upper()
@@ -26,7 +32,7 @@ logging.basicConfig(
 logger = logging.getLogger(__name__)
 
 # Version
-VERSION = "1.1.0"
+VERSION = "1.2.0"
 
 # Initialize FastMCP server
 mcp = FastMCP(
@@ -80,7 +86,7 @@ def get_api_client() -> EnhancedPfSenseAPIClient:
     if api_client is None:
         # Determine version. __members__ includes aliases (e.g. the
         # historical CE_26_03 name for Plus 26.03), so old configs keep working.
-        pf_version = os.getenv("PFSENSE_VERSION", "CE_2_8_1")
+        pf_version = os.getenv("PFSENSE_VERSION", "CE_2_9_2")
         version = PfSenseVersion.__members__.get(pf_version)
         if version is None:
             raise ValueError(
