@@ -7,6 +7,107 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-19
+
+Closes the `parent_id` gap (#79). Every nested-object update and delete tool now
+sends the `parent_id` the REST API requires. Also fixes the server filter on the
+OpenVPN connection and route searches.
+
+### Upgrade notes
+
+- **Six nested-object tools now require `parent_id`:** `update_shaper_queue`,
+  `delete_shaper_queue`, `update_ipsec_phase2_encryption`,
+  `delete_ipsec_phase2_encryption`, `delete_ipsec_phase1_encryption` and
+  `disconnect_openvpn_client`. The REST API rejected every call without it, so
+  no working caller breaks. Each tool's docstring says where to find the ID.
+
+### Fixed
+
+- **The last nested-object update/delete tools always failed** (#79). They now
+  send the `parent_id` that pkg-RESTAPI v2.11.1 requires: in the PATCH body for
+  updates and with the DELETE for deletes.
+  - Traffic-shaper queue update and delete (#119)
+  - IPsec Phase 2 encryption update and delete, and Phase 1 encryption delete (#120)
+  - `disconnect_openvpn_client` (#121)
+- **`search_openvpn_server_connections` and `search_openvpn_server_routes`
+  ignored servers when filtering.** `server_id` was sent as a `server_id` filter,
+  a field these entries don't have, so a filtered search matched nothing. It now
+  filters on the entries' `parent_id`. The argument name is unchanged; it is the
+  server's position in `get_openvpn_server_status`, not its `vpnid`.
+
+## [1.3.0] - 2026-12-19
+
+Makes the log line cap configurable, fixes the schedule time-range tools, and
+cleans up the PyPI page. Six nested-object tools still don't send `parent_id`;
+they're tracked in #119, #120 and #121 and listed under Known Limitations in
+the README.
+
+### Upgrade notes
+
+- **`update_schedule_time_range` and `delete_schedule_time_range` now require
+  `parent_id`** (the schedule's ID, from `search_firewall_schedules`). Without
+  it the REST API rejected every call, so no working caller breaks, but the
+  argument is now required.
+
+### Added
+
+- **`MCP_MAX_LOG_LINES`** sets the per-request cap of the REST API log tools
+  (`get_firewall_log`, `search_logs_by_ip`, `analyze_blocked_traffic` and the
+  client log helpers). Default stays 50; accepted range 1-10000, and an invalid
+  value stops the server at startup. The cap was hard-coded in seven places;
+  they now all go through `safe_log_lines()`. Also listed in `server.json` for
+  MCP Registry clients. (#108 by @jpbaril)
+
+### Fixed
+
+- **Schedule time-range update and delete always failed** (#115, #117 by
+  @Mohith-Kumar28). The REST API requires `parent_id` on both; the update sent it
+  only when a caller happened to pass one, and the delete never sent it.
+- **`update_dhcp_static_mapping` documented `interface` as a move target.** It
+  identifies the interface that holds the existing mapping (sent as
+  `parent_id`); the docstring now says so.
+
+### Changed
+
+- **gcf-python 2.8.0** for the optional `[gcf]` extra (#112). It implements GCF
+  spec v3.6.0, which factors constant columns into the header, so GCF output is
+  smaller but differs byte-for-byte from 2.7.1. Upstream relicensed from MIT to
+  Apache-2.0.
+- **PyPI page:**
+  - License metadata is the SPDX expression `MIT` (PEP 639, `license-files`), so the sidebar shows "MIT" instead of the full license text. The `License ::` classifier is dropped as superseded, and the build now requires setuptools ≥ 77.
+  - README links to repo files are absolute, so they work on PyPI.
+  - A `Documentation` project URL is added.
+- Known limitations now link one issue per remaining `parent_id` gap: traffic-shaper
+  queues (#119), IPsec encryption entries (#120), `disconnect_openvpn_client` (#121).
+
+### Tests
+
+- DHCP custom-option tests for the no-op update path and the create payload
+  contract (#116, #118 by @musaaak).
+- Test counts in the README and CONTRIBUTING now match the suite: 729 (#114).
+- CI installs the `[gcf]` extra, so the GCF response tests run instead of
+  skipping. Before this, a gcf-python bump such as #112 was never exercised.
+
+## [1.2.1] - 2026-12-19
+
+First release on PyPI (`pfsense-mcp`) and the official MCP Registry. Fixes port
+ranges, which no tool could create before. 332 tools, 710 tests.
+
+### Upgrade notes
+
+- **Install from PyPI as `pfsense-mcp`**: `uvx pfsense-mcp`, or `pip install pfsense-mcp`. Git and release-asset installs keep working. Never install `pfsense-mcp-server` from PyPI: that name belongs to an unrelated project.
+- **The repository moved to `alokemajumder/pfsense-mcp-server`.** Old `gensecaihq/...` URLs redirect.
+
+### Added
+
+- **Published on PyPI as [`pfsense-mcp`](https://pypi.org/project/pfsense-mcp/)** (#8). Run it with `uvx pfsense-mcp` or `pip install pfsense-mcp`. The PyPI name `pfsense-mcp-server` belongs to an unrelated project. The `pfsense-mcp-server` command and the `pfsense_mcp_server` import name are unchanged, and a `pfsense-mcp` command alias is added so `uvx pfsense-mcp` works.
+- **Listed in the official MCP Registry** as `io.github.alokemajumder/pfsense-mcp-server` (`server.json`).
+- **`.github/workflows/publish.yml`**: publishing a GitHub release runs the tests and checks that the tag, `pyproject.toml`, `__version__` and `server.json` versions agree. It then uploads to PyPI through trusted publishing (OIDC, no stored token, `pypi` environment) and publishes `server.json` to the MCP Registry.
+
+### Fixed
+
+- **Port ranges could not be created at all** (#106). REST API v2 accepts a port range only as `a:b` and rejects `a-b` with `PORT_FIELD_INVALID`, while the MCP validator accepted only `a-b`. Both forms are now accepted, and `a-b` is rewritten to `a:b` before it is sent. This covers `source_port` / `destination_port` on `create_firewall_rule_advanced` and `update_firewall_rule`, `destination_port` / `local_port` on `create_nat_port_forward` and `update_nat_port_forward`, and port alias entries in `create_alias`, `update_alias` and `manage_alias_addresses`. Single ports, alias names and IP ranges are left unchanged.
+
 ## [1.2.0] - 2026-12-18
 
 Fixes three tools that reported success or failed outright on every call. Adds the
@@ -104,7 +205,7 @@ Most users need no changes. Check these if they apply to you:
   `python scripts/generate_contract.py <openapi.json> tests/contract/contract-<ver>.json --version <ver>`.
 - **Schedule-based firewall rules.** The schedule tools (`create_firewall_schedule`, `create_schedule_time_range`, etc.) could build schedules, but no rule tool could reference one, so schedules were inert. `create_firewall_rule_advanced` and `update_firewall_rule` now expose a `schedule` parameter (sent as the API's `sched` field) to assign an existing schedule to a rule; on update, passing `""` detaches the schedule.
 - **IPv6 / dual-stack firewall rules** (PR #10). `create_firewall_rule_advanced` exposes an `ipprotocol` parameter (`inet`, `inet6`, `inet46`) with validation instead of hardcoding `inet`.
-- **uvx / pipx installation** (#8). Added a `pfsense-mcp-server` console entry point and setuptools package discovery, so the server can run without cloning the repository (`uvx --from git+https://github.com/gensecaihq/pfsense-mcp-server pfsense-mcp-server`; the project is not on PyPI).
+- **uvx / pipx installation** (#8). Added a `pfsense-mcp-server` console entry point and setuptools package discovery, so the server can run without cloning the repository (`uvx --from git+https://github.com/alokemajumder/pfsense-mcp-server pfsense-mcp-server`; the project is not on PyPI).
 - **End-to-end MCP protocol smoke test** (`scripts/inspector_smoke.sh`, `make test-e2e`, CI job `mcp-inspector-e2e`). Drives the server over the real MCP wire protocol with the official [MCP Inspector](https://github.com/modelcontextprotocol/inspector) CLI on both transports: initialize handshake, full tool listing with annotations and descriptions, guardrail confirm-gate on a destructive call, `MCP_READ_ONLY` tool reduction, unauthenticated `/health`, 401-without-bearer and 403-bad-Origin enforcement, and an authenticated HTTP session. Runs in CI on every push with no pfSense instance (TEST-NET black-hole target), so transport and handshake regressions fail CI rather than surfacing in a user's Claude Desktop.
 
 ### Removed
@@ -285,7 +386,10 @@ Production-ready MCP server for pfSense firewall management with 327 tools, 9-la
 | pfSense CE 2.8.0 | v2.6.0+ | Supported |
 | pfSense Plus 24.11 | v2.6.0+ | Supported |
 
-[Unreleased]: https://github.com/gensecaihq/pfsense-mcp-server/compare/v1.2.0...HEAD
-[1.2.0]: https://github.com/gensecaihq/pfsense-mcp-server/compare/v1.1.0...v1.2.0
-[1.1.0]: https://github.com/gensecaihq/pfsense-mcp-server/compare/v1.0.0...v1.1.0
-[1.0.0]: https://github.com/gensecaihq/pfsense-mcp-server/releases/tag/v1.0.0
+[Unreleased]: https://github.com/alokemajumder/pfsense-mcp-server/compare/v1.4.0...HEAD
+[1.4.0]: https://github.com/alokemajumder/pfsense-mcp-server/compare/v1.3.0...v1.4.0
+[1.3.0]: https://github.com/alokemajumder/pfsense-mcp-server/compare/v1.2.1...v1.3.0
+[1.2.1]: https://github.com/alokemajumder/pfsense-mcp-server/compare/v1.2.0...v1.2.1
+[1.2.0]: https://github.com/alokemajumder/pfsense-mcp-server/compare/v1.1.0...v1.2.0
+[1.1.0]: https://github.com/alokemajumder/pfsense-mcp-server/compare/v1.0.0...v1.1.0
+[1.0.0]: https://github.com/alokemajumder/pfsense-mcp-server/releases/tag/v1.0.0

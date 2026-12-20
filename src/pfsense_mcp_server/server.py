@@ -9,7 +9,7 @@ from dotenv import load_dotenv
 from fastmcp import FastMCP
 
 from .client import EnhancedPfSenseAPIClient
-from .helpers import env_bool
+from .helpers import env_bool, max_log_lines
 from .models import AuthMethod, PfSenseVersion
 
 # Load environment variables from the clone-root .env file. This module lives
@@ -23,6 +23,10 @@ env_path = project_root / ".env"
 if (project_root / "pyproject.toml").is_file():
     load_dotenv(dotenv_path=env_path)
 
+# Validate MCP_MAX_LOG_LINES at startup: a bad value stops the server here
+# instead of failing on the first log request.
+_MAX_LOG_LINES = max_log_lines()
+
 # Configure logging (LOG_LEVEL env var; unknown values fall back to INFO)
 _log_level = os.getenv("LOG_LEVEL", "INFO").upper()
 logging.basicConfig(
@@ -32,7 +36,7 @@ logging.basicConfig(
 logger = logging.getLogger(__name__)
 
 # Version
-VERSION = "1.2.0"
+VERSION = "1.4.0"
 
 # Initialize FastMCP server
 mcp = FastMCP(
@@ -45,7 +49,7 @@ mcp = FastMCP(
         "Use verify_descr on update/delete to guard against stale IDs, or "
         "use find_object_by_field for stable lookups. "
         "Always call search/list tools before update/delete to get current IDs. "
-        "Log retrieval is capped at 50 lines. Page size is capped at 200."
+        f"Log retrieval is capped at {_MAX_LOG_LINES} lines. Page size is capped at 200."
     ),
 )
 
