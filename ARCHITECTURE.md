@@ -84,7 +84,8 @@ marker), and every HIGH/CRITICAL tool must be `@guarded`. A forgotten decorator
 is a failing test, not a silent hole.
 
 `MCP_READ_ONLY=true` removes every non-READ tool at startup; `MCP_ALLOWED_TOOLS`
-restricts to a named allowlist.
+removes every non-READ tool it does not name (the guardrail decorators also
+refuse such calls).
 
 ## Wire-contract test layer
 

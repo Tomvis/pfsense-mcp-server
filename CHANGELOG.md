@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **`MCP_ALLOWED_TOOLS` now hides the write tools it does not list.** They were
+  refused when called but still appeared in `tools/list`, so clients loaded
+  about 200 tool definitions they could not use. They are now removed at
+  startup, as `MCP_READ_ONLY` does. Read tools are unaffected. Names that match
+  no tool are logged as a warning.
+
 ## [1.4.0] - 2026-12-19
 
 Closes the `parent_id` gap (#79). Every nested-object update and delete tool now

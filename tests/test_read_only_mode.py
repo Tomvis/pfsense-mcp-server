@@ -14,6 +14,7 @@ Regression context, two bugs this guards against:
   filter result and a plain ``import pfsense_mcp_server.main`` staying trivial.
 """
 
+import json
 import os
 import subprocess
 import sys
@@ -157,3 +158,72 @@ def test_log_files_tool_survives_read_only_mode():
     removed, present = result.stdout.strip().splitlines()[-1].split()
     assert removed == "0"
     assert present == "True"
+
+
+# ---------------------------------------------------------------------------
+# MCP_ALLOWED_TOOLS (unregisters write tools that are not listed)
+# ---------------------------------------------------------------------------
+
+_ALLOWLIST_CODE = (
+    "import asyncio, json, pfsense_mcp_server.main as m\n"
+    "from pfsense_mcp_server.guardrails import RiskLevel, classify_risk\n"
+    "removed = m.apply_allowlist_filter()\n"
+    "m.apply_read_only_filter()\n"
+    "names = [t.name for t in asyncio.run(m.mcp.local_provider.list_tools())]\n"
+    "writes = sorted(n for n in names if classify_risk(n) != RiskLevel.READ)\n"
+    "print(json.dumps([removed, len(names), writes]))\n"
+)
+
+
+def _allowlist_result(allowed: str, read_only: bool = False):
+    result = _run(_ALLOWLIST_CODE, read_only=read_only, extra={"MCP_ALLOWED_TOOLS": allowed})
+    assert result.returncode == 0, result.stderr
+    return (*json.loads(result.stdout.strip().splitlines()[-1]), result.stderr)
+
+
+def test_allowlist_keeps_reads_and_listed_writes_only():
+    _, reads_only, _, _ = _allowlist_result("", read_only=True)
+    removed, remaining, writes, _ = _allowlist_result(
+        "create_dns_host_override, apply_dns_resolver_changes"
+    )
+    assert writes == ["apply_dns_resolver_changes", "create_dns_host_override"]
+    assert remaining == reads_only + 2
+    assert removed == 332 - remaining
+
+
+def test_allowlist_is_noop_when_unset():
+    removed, remaining, _, _ = _allowlist_result("")
+    assert (removed, remaining) == (0, 332)
+
+
+def test_allowlist_cannot_widen_read_only_mode():
+    _, _, writes, stderr = _allowlist_result("create_dns_host_override", read_only=True)
+    assert writes == []
+    assert "not registered" not in stderr
+
+
+def test_allowlist_warns_about_unknown_names():
+    """A typo would otherwise silently hide the tool the operator wanted."""
+    _, _, writes, stderr = _allowlist_result("create_dns_host_overide")
+    assert writes == []
+    assert "create_dns_host_overide" in stderr
+
+
+def test_main_applies_the_allowlist():
+    """main() itself must run the filter, before the transport starts."""
+    code = (
+        "import asyncio, sys, pfsense_mcp_server.main as m\n"
+        "sys.argv = ['pfsense-mcp']\n"
+        "async def refused(self): return {'connected': False, 'error': 'test'}\n"
+        "type(m.get_api_client()).test_connection = refused\n"
+        "seen = []\n"
+        "def fake_run(**kw):\n"
+        "    seen.extend(t.name for t in asyncio.run(m.mcp.local_provider.list_tools()))\n"
+        "m.mcp.run = fake_run\n"
+        "m.main()\n"
+        "print('delete_firewall_rule' in seen, 'create_dns_host_override' in seen,"
+        " 'search_firewall_rules' in seen)\n"
+    )
+    result = _run(code, read_only=False, extra={"MCP_ALLOWED_TOOLS": "create_dns_host_override"})
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.strip().splitlines()[-1] == "False True True"

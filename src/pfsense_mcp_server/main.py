@@ -87,6 +87,38 @@ def apply_read_only_filter() -> int:
     return removed
 
 
+def apply_allowlist_filter() -> int:
+    """With MCP_ALLOWED_TOOLS set, remove every write tool it does not list.
+
+    The guardrail decorators already refuse such calls; removing the tools also
+    keeps them out of ``tools/list``. Read tools are never removed. Returns the
+    count removed. Called from ``main()`` for the same reason as
+    ``apply_read_only_filter()``.
+    """
+    from .guardrails import ALLOWED_TOOLS, is_tool_allowed
+
+    if ALLOWED_TOOLS is None:
+        return 0
+
+    provider = mcp.local_provider
+    names = [t.name for t in asyncio.run(provider.list_tools())]
+    unknown = sorted(ALLOWED_TOOLS.difference(names))
+    if unknown:
+        logger.warning(
+            "MCP_ALLOWED_TOOLS lists tools that are not registered: %s", ", ".join(unknown)
+        )
+    removed = 0
+    for name in names:
+        if not is_tool_allowed(name):
+            provider.remove_tool(name)
+            removed += 1
+    logger.info(
+        "ALLOWLIST: removed %d write tools not in MCP_ALLOWED_TOOLS; %d tools available.",
+        removed, len(names) - removed,
+    )
+    return removed
+
+
 _MIN_API_KEY_LEN = 16
 _PLACEHOLDER_KEYS = {"changeme", "change-me", "your-token-here", "secret", "token"}
 
@@ -198,6 +230,11 @@ def main():
             "Ensure TLS is terminated by a reverse proxy (nginx, Caddy) in production.",
             args.host,
         )
+
+    # Apply the write-tool allowlist (no-op unless MCP_ALLOWED_TOOLS is set).
+    # Runs first, while every tool is registered, so its unknown-name warning
+    # only reports names that really don't exist.
+    apply_allowlist_filter()
 
     # Apply the read-only tool filter (no-op unless MCP_READ_ONLY=true) before
     # the server begins serving.

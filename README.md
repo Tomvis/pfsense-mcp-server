@@ -236,7 +236,7 @@ You can also:
 - Pass `dry_run=True` to preview any destructive operation without running it.
 - Pass `verify_descr="Allow HTTPS"` to check that you're changing or deleting the rule you expect. This guards against rule IDs shifting.
 - Set `MCP_READ_ONLY=true` to expose only the 131 read-only tools (search, get, diagnose).
-- Set `MCP_ALLOWED_TOOLS=create_firewall_rule_advanced,delete_firewall_rule` to permit only the listed write tools. Read tools stay available.
+- Set `MCP_ALLOWED_TOOLS=create_firewall_rule_advanced,delete_firewall_rule` to permit only the listed write tools; the others are not offered to the client. Read tools stay available.
 
 See [SECURITY.md](https://github.com/alokemajumder/pfsense-mcp-server/blob/main/SECURITY.md) for the vulnerability-disclosure policy and deployment-hardening guidance.
 
@@ -377,7 +377,7 @@ Boolean settings accept `true/false`, `1/0`, `yes/no` or `on/off`. Any other val
 | `MCP_RATE_LIMIT_CREATE` | `20` | Max creates per 60 seconds |
 | `MCP_RATE_LIMIT_UPDATE` | `30` | Max settings changes (`update_*`, `apply_*`, `enable_*`/`disable_*`) per 60 seconds |
 | `MCP_RATE_LIMIT_CRITICAL` | `2` | Max critical ops per 300 seconds |
-| `MCP_ALLOWED_TOOLS` | all | Comma-separated allowlist of write tools. Read tools are always available; `get_log_file` is controlled by `MCP_ENABLE_LOG_FILES` |
+| `MCP_ALLOWED_TOOLS` | all | Comma-separated allowlist of write tools; unlisted ones are removed at startup. Read tools are always available; `get_log_file` is controlled by `MCP_ENABLE_LOG_FILES` |
 | `MCP_ROLLBACK_BUFFER` | `50` | Rollback entries kept in memory |
 | `RESPONSE_FORMAT` | `json` | `gcf` re-encodes tool results as [Graph Compact Format](https://gcformat.com) for fewer tokens (requires the `gcf` extra) |
 
